@@ -1,25 +1,64 @@
-*.log
-.DS_Store
-.env
-.env.backup
-.env.production
-.phpactor.json
-.phpunit.result.cache
-/.fleet
-/.idea
+# IDE
+.vscode/
+.idea/
 /.nova
-/.phpunit.cache
-/.vscode
 /.zed
-/auth.json
+/.fleet
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.DS_Store
+_ide_helper.php
+
+# Laravel
 /node_modules
 /public/build
 /public/hot
 /public/storage
 /storage/*.key
 /storage/pail
-/vendor
-_ide_helper.php
+/bootstrap/cache
+.env
+.env.backup
+.env.production.local
+.env.local
+.env.*.local
+
+# PHP
+composer.phar
+.phpunit.result.cache
+/.phpunit.cache
+/vendor/
+.phpdoc/
+coverage/
+.phpactor.json
+/auth.json
+
+# Vite
+dist/
+
+# NPM
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+pnpm-lock.yaml
+
+# OS Files
+Thumbs.db
+.DS_Store
+*.bak
+
+# Testing
+.phpunit.xml
+phpunit.xml
+phpunit.result.cache
+
+# Homestead / Vagrant
 Homestead.json
 Homestead.yaml
-Thumbs.db
+
+# Local
+local.xml
