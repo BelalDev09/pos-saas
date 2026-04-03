@@ -6,23 +6,26 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('brands', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('tenant_id')->constrained()->onDelete('cascade');
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+
             $table->string('name');
-            $table->string('slug')->nullable();
+            $table->string('slug', 150);
+            $table->string('logo')->nullable();
+            $table->text('description')->nullable();
+            $table->boolean('is_active')->default(true);
+
             $table->timestamps();
+            $table->softDeletes();
+
+            $table->index(['tenant_id', 'is_active']);
+            $table->unique(['tenant_id', 'slug']);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('brands');

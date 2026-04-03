@@ -6,26 +6,27 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('registers', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('store_id')->constrained()->onDelete('cascade');
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->decimal('opening_balance', 15, 4)->default(0);
-            $table->decimal('closing_balance', 15, 4)->nullable();
-            $table->timestamp('opened_at')->nullable();
-            $table->timestamp('closed_at')->nullable();
+            $table->foreignId('store_id')->constrained('stores')->cascadeOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+
+            $table->string('name', 100);                     // "Register 1", "Counter A"
+            $table->string('device_id', 100)->nullable();    // hardware terminal identifier
+            $table->boolean('is_active')->default(true);
+
+            // Receipt printer config
+            $table->json('printer_settings')->nullable();
+
             $table->timestamps();
+
+            $table->index(['store_id', 'is_active']);
+            $table->index(['tenant_id', 'store_id']);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('registers');

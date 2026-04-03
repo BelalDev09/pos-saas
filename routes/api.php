@@ -1,5 +1,13 @@
 <?php
 
+use app\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Inventory\InventoryController;
+use App\Http\Controllers\Api\V1\Orders\CartController;
+use App\Http\Controllers\Api\V1\Orders\OrderController;
+use App\Http\Controllers\Api\V1\Products\ProductController;
+use App\Http\Controllers\Api\V1\Products\VariantController;
+use App\Http\Controllers\Api\V1\Reports\ReportController;
+use App\Http\Controllers\Web\POS\CheckoutController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 

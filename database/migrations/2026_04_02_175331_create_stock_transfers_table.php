@@ -6,27 +6,34 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('stock_transfers', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('product_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('variant_id')->nullable()->constrained('product_variants')->nullOnDelete();
-            $table->foreignId('from_store_id')->constrained('stores')->cascadeOnDelete();
-            $table->foreignId('to_store_id')->constrained('stores')->cascadeOnDelete();
-            $table->decimal('quantity', 15, 4);
-            $table->enum('status', ['pending', 'completed', 'cancelled'])->default('pending');
-            $table->timestamp('transferred_at')->nullable();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+            $table->foreignId('from_store_id')->constrained('stores')->restrictOnDelete();
+            $table->foreignId('to_store_id')->constrained('stores')->restrictOnDelete();
+            $table->foreignId('requested_by')->constrained('users')->restrictOnDelete();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+
+            $table->string('transfer_number', 50)->unique();
+            $table->enum('status', ['draft', 'pending', 'in_transit', 'received', 'cancelled'])
+                ->default('draft');
+
+            $table->text('notes')->nullable();
+            $table->timestamp('requested_at');
+            $table->timestamp('approved_at')->nullable();
+            $table->timestamp('dispatched_at')->nullable();
+            $table->timestamp('received_at')->nullable();
+
             $table->timestamps();
+
+            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'from_store_id']);
+            $table->index(['tenant_id', 'to_store_id']);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('stock_transfers');

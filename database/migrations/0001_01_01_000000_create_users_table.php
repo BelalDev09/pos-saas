@@ -13,13 +13,44 @@ return new class extends Migration
     {
         Schema::create('users', function (Blueprint $table) {
             $table->id();
+
+            // Tenant binding — nullable to allow super-admins
+            $table->foreignId('tenant_id')->nullable();
+
+            // Primary store assignment (can access others via permissions)
+            $table->foreignId('store_id')->nullable();
+
+            // Identity
             $table->string('name');
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
+            $table->string('phone', 50)->nullable();
+            $table->string('avatar')->nullable();
+            $table->string('pin', 6)->nullable();            // Quick PIN login for POS kiosk mode
+
+            // Status
+            $table->boolean('is_active')->default(true);
+            $table->boolean('is_super_admin')->default(false);
+
+            // Preferences
+            $table->string('locale', 10)->default('en');
+            $table->string('timezone', 50)->nullable();
+
             $table->rememberToken();
             $table->timestamps();
+            $table->softDeletes();
+
+            // Indexes
+            $table->index(['tenant_id', 'is_active']);
+            $table->index(['tenant_id', 'store_id']);
+            $table->index('email');
         });
+
+        // Spatie permission tables will be created by its own migration
+        // after we run: php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
+
+
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
