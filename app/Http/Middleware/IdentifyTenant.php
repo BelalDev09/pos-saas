@@ -2,23 +2,16 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Tenant;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use App\Models\Tenant;
 
 class IdentifyTenant
 {
-    /**
-     * Handle an incoming request and identify the tenant by subdomain.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure  $next
-     * @return \Symfony\Component\HttpFoundation\Response
-     */
     public function handle(Request $request, Closure $next): Response
     {
-        $host = $request->getHost(); // e.g. acme.yourpos.com
+        $host      = $request->getHost();
         $subdomain = explode('.', $host)[0];
 
         $tenant = Tenant::where('subdomain', $subdomain)
@@ -26,12 +19,17 @@ class IdentifyTenant
             ->first();
 
         if (!$tenant) {
-            abort(404, 'Tenant not found');
+            // For API, return JSON; for web, abort
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Tenant not found.'], 404);
+            }
+            abort(404, 'Tenant not found.');
         }
 
-        // Store tenant in request for downstream use
+        // Make tenant available throughout the request lifecycle
         $request->attributes->set('tenant', $tenant);
         app()->instance('tenant', $tenant);
+        view()->share('currentTenant', $tenant);
 
         return $next($request);
     }

@@ -2,68 +2,143 @@
 
 namespace App\Services\Inventory;
 
+use App\Events\StockLow;
+use App\Exceptions\InsufficientStockException;
 use App\Models\Inventory;
-use App\Models\StockMovement;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Cache;
+use App\Repositories\InventoryRepository;
+use Illuminate\Database\Eloquent\Collection;
 
 class InventoryService
 {
-    public function getStock(int $productId, int $storeId): float
-    {
-        $key = "stock:{$productId}:{$storeId}";
+    public function __construct(
+        private readonly InventoryRepository $inventoryRepository
+    ) {}
 
-        return Cache::remember($key, 300, function () use ($productId, $storeId) {
-            return Inventory::where('product_id', $productId)
-                ->where('store_id', $storeId)
-                ->value('quantity') ?? 0;
-        });
+    public function getForStore(int $storeId, array $filters = []): Collection
+    {
+        return $this->inventoryRepository->getForStore($storeId, $filters);
     }
 
-    public function deduct(int $productId, int $storeId, float $quantity, string $reference, int $userId): void
-    {
-        DB::transaction(function () use ($productId, $storeId, $quantity, $reference, $userId) {
-            // Pessimistic lock prevents overselling
-            $inventory = Inventory::where('product_id', $productId)
-                ->where('store_id', $storeId)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if ($inventory->quantity < $quantity && !$inventory->product->allow_negative_stock) {
-                throw new \RuntimeException("Insufficient stock for product {$productId}");
-            }
-
-            $inventory->decrement('quantity', $quantity);
-
-            StockMovement::create([
-                'product_id' => $productId,
-                'store_id'   => $storeId,
-                'type'       => 'sale',
-                'quantity'   => -$quantity,
-                'reference'  => $reference,
-                'created_by' => $userId,
-                'moved_at'   => now(),
-            ]);
-
-            // Invalidate cache immediately
-            Cache::forget("stock:{$productId}:{$storeId}");
-
-            // Fire low stock alert if needed
-            if ($inventory->fresh()->quantity <= $inventory->reorder_level) {
-                event(new \App\Events\StockLow($inventory->fresh()));
-            }
-        });
-    }
-
+    /**
+     * Assert that sufficient stock exists before allowing a sale.
+     */
     public function assertStock(int $productId, int $storeId, float $quantity): void
     {
-        $available = $this->getStock($productId, $storeId);
-        $product = \App\Models\Product::find($productId);
+        $inventory = $this->inventoryRepository->findByProductAndStore($productId, $storeId);
 
-        if (!$product->allow_negative_stock && $available < $quantity) {
-            throw new \App\Exceptions\InsufficientStockException(
-                "Only {$available} units available for product #{$productId}"
+        if (!$inventory) {
+            throw new InsufficientStockException("No inventory record found for product #{$productId}.");
+        }
+
+        $product = $inventory->product;
+
+        if (!$product->allow_negative_stock && $inventory->available_quantity < $quantity) {
+            throw new InsufficientStockException(
+                "Insufficient stock for {$product->name}. Available: {$inventory->available_quantity}, Requested: {$quantity}"
             );
+        }
+    }
+
+    /**
+     * Deduct stock after a confirmed sale.
+     */
+    public function deduct(
+        int    $productId,
+        int    $storeId,
+        float  $quantity,
+        string $reference,
+        int    $userId,
+        int    $tenantId,
+        ?int   $orderId = null,
+        ?float $unitCost = null
+    ): Inventory {
+        $inventory = $this->inventoryRepository->adjustStock(
+            productId: $productId,
+            storeId: $storeId,
+            delta: -abs($quantity),
+            type: 'sale',
+            referenceNumber: $reference,
+            userId: $userId,
+            tenantId: $tenantId,
+            referenceType: $orderId ? \App\Models\Order::class : null,
+            referenceId: $orderId,
+            unitCost: $unitCost
+        );
+
+        $this->checkAndFireLowStockAlert($inventory);
+
+        return $inventory;
+    }
+
+    /**
+     * Restock inventory (from purchase order, return, or manual adjustment).
+     */
+    public function restock(
+        int    $productId,
+        int    $storeId,
+        float  $quantity,
+        string $type,
+        string $reference,
+        int    $userId,
+        int    $tenantId,
+        ?float $unitCost = null,
+        ?int   $referenceId = null,
+        ?string $referenceType = null
+    ): Inventory {
+        return $this->inventoryRepository->adjustStock(
+            productId: $productId,
+            storeId: $storeId,
+            delta: abs($quantity),
+            type: $type,
+            referenceNumber: $reference,
+            userId: $userId,
+            tenantId: $tenantId,
+            referenceType: $referenceType,
+            referenceId: $referenceId,
+            unitCost: $unitCost
+        );
+    }
+
+    /**
+     * Manual stock adjustment (positive or negative).
+     */
+    public function adjust(
+        int    $productId,
+        int    $storeId,
+        float  $newQuantity,
+        string $reason,
+        int    $userId,
+        int    $tenantId
+    ): Inventory {
+        $inventory = $this->inventoryRepository->findOrCreateForProductStore(
+            $productId,
+            $storeId,
+            $tenantId
+        );
+
+        $delta = $newQuantity - (float) $inventory->quantity;
+        $type  = $delta >= 0 ? 'adjustment_in' : 'adjustment_out';
+
+        $inventory = $this->inventoryRepository->adjustStock(
+            productId: $productId,
+            storeId: $storeId,
+            delta: $delta,
+            type: $type,
+            referenceNumber: 'ADJ-' . now()->format('YmdHis'),
+            userId: $userId,
+            tenantId: $tenantId,
+            notes: $reason
+        );
+
+        $this->checkAndFireLowStockAlert($inventory);
+
+        return $inventory;
+    }
+
+    private function checkAndFireLowStockAlert(Inventory $inventory): void
+    {
+        if ($inventory->is_low_stock) {
+            event(new StockLow($inventory->fresh(['product', 'store'])));
         }
     }
 }

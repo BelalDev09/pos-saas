@@ -2,17 +2,30 @@
 
 namespace App\Listeners;
 
-use App\Events\OrderCompleted;
 use App\Events\StockLow;
+use App\Models\User;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Notification;
+use App\Notifications\LowStockNotification;
 
-class SendLowStockAlert
+class SendLowStockAlert implements ShouldQueue
 {
-    public function handle(StockLow $event)
-    {
-        $product = $event->product;
+    public string $queue = 'notifications';
 
-        // Logic to send low stock alert (e.g., email, SMS, etc.)
-        // For demonstration, we'll just log the alert
-        \Log::warning("Low stock alert: Product '{$product->name}' has only {$product->inventory} items left.");
+    public function handle(StockLow $event): void
+    {
+        $inventory = $event->inventory;
+
+        // Notify store managers and inventory managers
+        $managers = User::where('tenant_id', $inventory->tenant_id)
+            ->where('store_id', $inventory->store_id)
+            ->whereHas(
+                'roles',
+                fn($q) =>
+                $q->whereIn('name', ['store_manager', 'inventory_manager', 'tenant_owner'])
+            )
+            ->get();
+
+        Notification::send($managers, new LowStockNotification($inventory));
     }
 }

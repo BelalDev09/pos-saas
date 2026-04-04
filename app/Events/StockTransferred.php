@@ -2,22 +2,15 @@
 
 namespace App\Events;
 
+use App\Models\StockTransfer;
 use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
 
 class StockTransferred
 {
-    use Dispatchable;
+    use Dispatchable, SerializesModels;
 
-    public $product;
-    public $quantity;
-    public $fromLocation;
-    public $toLocation;
-
-    public function __construct($product, $quantity, $fromLocation, $toLocation)
-    {
-        $this->product = $product;
-        $this->quantity = $quantity;
-        $this->fromLocation = $fromLocation;
-        $this->toLocation = $toLocation;
-    }
+    public function __construct(
+        public readonly StockTransfer $transfer
+    ) {}
 }

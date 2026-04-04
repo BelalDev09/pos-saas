@@ -1,16 +1,36 @@
-<?php 
+<?php
 
 namespace App\Console\Commands;
+
+use App\Events\StockLow;
+use App\Repositories\InventoryRepository;
 use Illuminate\Console\Command;
 
 class LowStockAlertCommand extends Command
 {
-    protected $signature = 'inventory:low-stock-alert';
-    protected $description = 'Send low stock alerts for products that are running low in inventory.';
+    protected $signature   = 'pos:low-stock-alerts';
+    protected $description = 'Check all inventories and fire low stock alerts for items below reorder level';
 
-    public function handle()
+    public function handle(InventoryRepository $inventoryRepository): int
     {
-        // Logic to check for low stock products and send alerts
-        $this->info('Low stock alert command executed successfully.');
+        $this->info('Checking low stock levels across all tenants...');
+
+        // Get all active tenants
+        $tenants = \App\Models\Tenant::active()->get();
+
+        $alertCount = 0;
+
+        foreach ($tenants as $tenant) {
+            $lowStockItems = $inventoryRepository->getLowStockItems($tenant->id);
+
+            foreach ($lowStockItems as $inventory) {
+                event(new StockLow($inventory));
+                $alertCount++;
+                $this->line("  ⚠ Low stock: {$inventory->product->name} at {$inventory->store->name} — Qty: {$inventory->quantity}");
+            }
+        }
+
+        $this->info("Done. Fired {$alertCount} low stock alerts.");
+        return Command::SUCCESS;
     }
 }

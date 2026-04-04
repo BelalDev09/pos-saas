@@ -1,67 +1,77 @@
 <?php
 
-use app\Http\Controllers\Api\V1\Auth\AuthController;
-use App\Http\Controllers\Api\V1\Inventory\InventoryController;
+use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Products\ProductController;
 use App\Http\Controllers\Api\V1\Orders\CartController;
 use App\Http\Controllers\Api\V1\Orders\OrderController;
-use App\Http\Controllers\Api\V1\Products\ProductController;
-use App\Http\Controllers\Api\V1\Products\VariantController;
+use App\Http\Controllers\Api\V1\Inventory\InventoryController;
 use App\Http\Controllers\Api\V1\Reports\ReportController;
-use App\Http\Controllers\Web\POS\CheckoutController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
-// routes/api.php
+Route::prefix('v1')->group(function () {
 
-Route::prefix('v1')->middleware(['throttle:api', 'auth:sanctum'])->group(function () {
-
-    // Auth
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/logout', [AuthController::class, 'logout']);
-    Route::get('/auth/me', [AuthController::class, 'me']);
-
-    // POS Cart (high-frequency, cache-heavy)
-    Route::prefix('pos')->middleware('check.register')->group(function () {
-        Route::get('/cart', [CartController::class, 'show']);
-        Route::post('/cart/items', [CartController::class, 'addItem']);
-        Route::patch('/cart/items/{variantId}', [CartController::class, 'updateItem']);
-        Route::delete('/cart/items/{variantId}', [CartController::class, 'removeItem']);
-        Route::post('/cart/coupon', [CartController::class, 'applyCoupon']);
-        Route::delete('/cart', [CartController::class, 'clear']);
-        Route::post('/checkout', [CheckoutController::class, 'complete']);
+    // ── Public Auth Endpoints 
+    Route::prefix('auth')->name('api.auth.')->group(function () {
+        Route::post('/login', [AuthController::class, 'login'])->name('login');
+        Route::post('/logout', [AuthController::class, 'logout'])
+            ->middleware('auth:sanctum')
+            ->name('logout');
+        Route::get('/me', [AuthController::class, 'me'])
+            ->middleware('auth:sanctum')
+            ->name('me');
     });
 
-    // Products
-    Route::apiResource('products', ProductController::class);
-    Route::get('/products/barcode/{barcode}', [ProductController::class, 'findByBarcode']);
-    Route::get('/products/search', [ProductController::class, 'search']);
-    Route::apiResource('products.variants', VariantController::class)->shallow();
+    // ── Authenticated API Routes 
+    Route::middleware([
+        'auth:sanctum',
+        \App\Http\Middleware\IdentifyTenant::class,
+        \App\Http\Middleware\ScopeTenant::class,
+        'throttle:api',
+    ])->group(function () {
 
-    // Inventory
-    Route::get('/inventory', [InventoryController::class, 'index']);
-    Route::post('/inventory/adjustments', [InventoryController::class, 'adjust']);
-    Route::post('/inventory/transfers', [StockTransferController::class, 'store']);
+        // Products
+        Route::prefix('products')->name('api.products.')->group(function () {
+            Route::get('/', [ProductController::class, 'index'])->name('index');
+            Route::post('/', [ProductController::class, 'store'])->name('store');
+            Route::get('/search', [ProductController::class, 'search'])->name('search');
+            Route::get('/barcode/{barcode}', [ProductController::class, 'findByBarcode'])->name('barcode');
+            Route::get('/{id}', [ProductController::class, 'show'])->name('show');
+            Route::put('/{id}', [ProductController::class, 'update'])->name('update');
+            Route::delete('/{id}', [ProductController::class, 'destroy'])->name('destroy');
+        });
 
-    // Orders & Returns
-    Route::apiResource('orders', OrderController::class)->only(['index', 'show']);
-    Route::post('/orders/{order}/refund', [RefundController::class, 'store']);
+        // POS Cart (high-frequency — dedicated rate limit)
+        Route::prefix('pos')->name('api.pos.')->middleware('throttle:pos-cart')->group(function () {
+            Route::get('/cart', [CartController::class, 'show'])->name('cart.show');
+            Route::post('/cart/items', [CartController::class, 'addItem'])->name('cart.add');
+            Route::patch('/cart/items/{variantId}', [CartController::class, 'updateItem'])->name('cart.update');
+            Route::delete('/cart/items/{variantId}', [CartController::class, 'removeItem'])->name('cart.remove');
+            Route::post('/cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon');
+            Route::delete('/cart', [CartController::class, 'clearCart'])->name('cart.clear');
+            Route::post('/checkout', [CartController::class, 'checkout'])->name('checkout');
+        });
 
-    // Purchases
-    Route::apiResource('purchase-orders', PurchaseOrderController::class);
-    Route::post('/purchase-orders/{po}/receive', [PurchaseOrderController::class, 'receive']);
+        // Orders
+        Route::prefix('orders')->name('api.orders.')->group(function () {
+            Route::get('/', [OrderController::class, 'index'])->name('index');
+            Route::get('/{id}', [OrderController::class, 'show'])->name('show');
+            Route::post('/{id}/refund', [OrderController::class, 'refund'])->name('refund');
+            Route::post('/{id}/void', [OrderController::class, 'void'])->name('void');
+            Route::post('/offline-sync', [OrderController::class, 'syncOffline'])->name('offline-sync');
+        });
 
-    // Reports
-    Route::prefix('reports')->group(function () {
-        Route::get('/sales', [ReportController::class, 'sales']);
-        Route::get('/inventory', [ReportController::class, 'inventory']);
-        Route::get('/profit-loss', [ReportController::class, 'profitLoss']);
-        Route::get('/dashboard', [ReportController::class, 'dashboard']);
+        // Inventory
+        Route::prefix('inventory')->name('api.inventory.')->group(function () {
+            Route::get('/', [InventoryController::class, 'index'])->name('index');
+            Route::post('/adjust', [InventoryController::class, 'adjust'])->name('adjust');
+            Route::post('/transfer', [InventoryController::class, 'transfer'])->name('transfer');
+        });
+
+        // Reports
+        Route::prefix('reports')->name('api.reports.')->group(function () {
+            Route::get('/dashboard', [ReportController::class, 'dashboard'])->name('dashboard');
+            Route::get('/sales', [ReportController::class, 'sales'])->name('sales');
+            Route::get('/inventory', [ReportController::class, 'inventory'])->name('inventory');
+        });
     });
-
-    // Registers
-    Route::post('/registers/{register}/open', [RegisterController::class, 'open']);
-    Route::post('/registers/{register}/close', [RegisterController::class, 'close']);
 });

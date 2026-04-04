@@ -1,16 +1,17 @@
-<?php 
+<?php
 
 namespace App\Events;
+
+use App\Models\Order;
+use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+
 class OrderCompleted
 {
-    use Dispatchable, SerializesModels;
+    use Dispatchable, InteractsWithSockets, SerializesModels;
 
-    public $order;
-
-    public function __construct($order)
-    {
-        $this->order = $order;
-    }
+    public function __construct(
+        public readonly Order $order
+    ) {}
 }

@@ -3,22 +3,29 @@
 namespace App\Listeners;
 
 use App\Events\OrderCompleted;
-use App\Events\StockLow;
+use Illuminate\Contracts\Queue\ShouldQueue;
 
-class UpdateCustomerPoints
+class UpdateCustomerPoints implements ShouldQueue
 {
-    public function handle(OrderCompleted $event)
+    public string $queue = 'default';
+
+    public function handle(OrderCompleted $event): void
     {
         $order = $event->order;
-        $customer = $order->customer;
 
-        // Calculate points based on order total (e.g., 1 point per $10 spent)
-        $pointsEarned = floor($order->total / 10);
+        if (!$order->customer_id) {
+            return;
+        }
 
-        // Update customer's points
-        $customer->points += $pointsEarned;
-        $customer->save();
+        // Award 1 loyalty point per currency unit spent (configurable)
+        $pointsEarned = floor($order->total);
 
-        \Log::info("Customer '{$customer->name}' earned {$pointsEarned} points from order #{$order->id}.");
+        $order->customer()->increment('loyalty_points', $pointsEarned);
+        $order->customer()->increment('total_purchases', $order->total);
+        $order->customer()->increment('total_orders');
+
+        $order->customer()->update(['last_purchase_at' => now()]);
+
+        $order->update(['loyalty_points_earned' => $pointsEarned]);
     }
 }

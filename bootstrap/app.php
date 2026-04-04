@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\CheckStoreAccess;
+use App\Http\Middleware\IdentifyTenant;
+use App\Http\Middleware\LogActivity;
+use App\Http\Middleware\ScopeTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // $middleware->add('tenant', \App\Http\Middleware\IdentifyTenant::class);
+        $middleware->alias([
+            'tenant'        => IdentifyTenant::class,
+            'scope.tenant'  => ScopeTenant::class,
+            'check.store'   => CheckStoreAccess::class,
+            'log.activity'  => LogActivity::class,
+        ]);
+
+        // Rate limiters
+        $middleware->throttleWithRedis();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
